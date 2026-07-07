@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1023837964283",
+    "project_id": "correo-empresarial-52e6f",
+    "storage_bucket": "correo-empresarial-52e6f.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1023837964283:android:dbf5e91a5b505e32ff6d5e",
+        "android_client_info": {
+          "package_name": "com.correo.empresarial"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBuSsbG_HaK3JwRKNv63PyFoxMh_hinfL4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

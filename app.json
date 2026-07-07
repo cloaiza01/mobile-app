@@ -1,24 +1,55 @@
 {
   "expo": {
-    "name": "mobile-app",
-    "slug": "mobile-app",
+    "name": "Correo Empresarial",
+    "slug": "mip-premium-correo",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.correo.empresarial",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Se necesita la cámara para escanear el código QR de configuración"
+      }
     },
     "android": {
+      "package": "com.correo.empresarial",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "permissions": [
+        "CAMERA",
+        "android.permission.CAMERA",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.VIBRATE",
+        "android.permission.INTERNET",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.WAKE_LOCK"
+      ],
+      "versionCode": 8
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-notifications",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Se necesita la cámara para escanear el código QR de configuración."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "314b39c1-0a56-458b-9dfe-9d77c3488e05"
+      }
     }
   }
 }
