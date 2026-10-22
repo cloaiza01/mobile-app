@@ -2,7 +2,7 @@
   "expo": {
     "name": "Correo Empresarial",
     "slug": "mip-premium-correo",
-    "version": "1.0.0",
+    "version": "1.7.6",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -29,9 +29,10 @@
         "android.permission.VIBRATE",
         "android.permission.INTERNET",
         "android.permission.RECEIVE_BOOT_COMPLETED",
-        "android.permission.WAKE_LOCK"
+        "android.permission.WAKE_LOCK",
+        "android.permission.REQUEST_INSTALL_PACKAGES"
       ],
-      "versionCode": 8
+      "versionCode": 37
     },
     "web": {
       "favicon": "./assets/favicon.png"

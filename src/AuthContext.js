@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react'
-import { initFromStorage, getToken, getUser, getServer, getBrand, login as apiLogin, logout as apiLogout, onAuthExpired } from './api'
+import { initFromStorage, getToken, getUser, getServer, getBrand, getLogoUrl, login as apiLogin, logout as apiLogout, onAuthExpired } from './api'
 import { resetPushState, unregisterCurrentPush } from './useNotifications'
 
 const AuthContext = createContext(null)
@@ -10,6 +10,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [server, setServer] = useState('')
   const [brand, setBrand] = useState('')
+  const [logoUrl, setLogoUrl] = useState('')
   const loggingOutRef = React.useRef(false)
 
   const doLogout = useCallback(async () => {
@@ -25,6 +26,7 @@ export function AuthProvider({ children }) {
     setUser(null)
     setServer('')
     setBrand('')
+    setLogoUrl('')
     loggingOutRef.current = false
   }, [])
 
@@ -40,6 +42,7 @@ export function AuthProvider({ children }) {
       setUser(getUser() || null)
       setServer(getServer() || '')
       setBrand(getBrand() || '')
+      setLogoUrl(getLogoUrl() || '')
       setIsLoading(false)
     })()
   }, [])
@@ -51,6 +54,7 @@ export function AuthProvider({ children }) {
     setUser(email)
     setServer(serverUrl)
     setBrand(data.brand || '')
+    setLogoUrl(data.logoUrl || '')
     return data
   }
 
@@ -59,7 +63,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ isLoading, token, user, server, brand, login, logout }}>
+    <AuthContext.Provider value={{ isLoading, token, user, server, brand, logoUrl, login, logout }}>
       {children}
     </AuthContext.Provider>
   )

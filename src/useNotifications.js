@@ -63,6 +63,13 @@ async function setupExpoPushToken() {
         vibrationPattern: [0, 250, 250, 250],
         lightColor: '#1a73e8',
       })
+      await Notifications.setNotificationChannelAsync('whatsapp', {
+        name: 'WhatsApp',
+        importance: Notifications.AndroidImportance.HIGH,
+        sound: 'default',
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: '#25D366',
+      })
     }
 
     const tokenData = await Notifications.getExpoPushTokenAsync({

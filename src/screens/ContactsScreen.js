@@ -1,9 +1,9 @@
 import React, { useState, useCallback } from 'react'
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, TextInput, Alert, Modal, ScrollView } from 'react-native'
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, TextInput, Alert, Modal, ScrollView, SafeAreaView, StatusBar, Platform } from 'react-native'
 import { useFocusEffect } from '@react-navigation/native'
 import { getContacts, createContact, updateContact, deleteContact } from '../api'
 
-export default function ContactsScreen() {
+export default function ContactsScreen({ navigation }) {
   const [contacts, setContacts] = useState([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -57,28 +57,47 @@ export default function ContactsScreen() {
     ])
   }
 
-  const renderItem = ({ item }) => (
-    <TouchableOpacity style={styles.contactItem} onPress={() => openEdit(item)} onLongPress={() => handleDelete(item.id, item.name)}>
-      <View style={styles.avatar}>
-        <Text style={styles.avatarText}>{(item.name || '?')[0].toUpperCase()}</Text>
-      </View>
-      <View style={styles.info}>
-        <Text style={styles.name}>{item.name || 'Sin nombre'}</Text>
-        {item.email ? <Text style={styles.detail}>{item.email}</Text> : null}
-        {item.phone ? <Text style={styles.detail}>{item.phone}</Text> : null}
-        {item.company ? <Text style={styles.company}>{item.company}</Text> : null}
-      </View>
-    </TouchableOpacity>
-  )
+  const renderItem = ({ item }) => {
+    return (
+      <TouchableOpacity style={styles.contactItem} onPress={() => openEdit(item)} onLongPress={() => handleDelete(item.id, item.name)}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{(item.name || '?')[0].toUpperCase()}</Text>
+        </View>
+        <View style={styles.info}>
+          <Text style={styles.name}>{item.name || 'Sin nombre'}</Text>
+          {item.email ? <Text style={styles.detail}>{item.email}</Text> : null}
+          {item.phone ? <Text style={styles.detail}>{item.phone}</Text> : null}
+          {item.company ? <Text style={styles.company}>{item.company}</Text> : null}
+        </View>
+        <View style={styles.actionsRow}>
+          {item.email ? (
+            <TouchableOpacity style={styles.emailBtn} onPress={() => navigation.navigate('Compose', { to: item.email })}>
+              <Text style={styles.emailBtnText}>✉</Text>
+            </TouchableOpacity>
+          ) : null}
+          {item.phone ? (
+            <TouchableOpacity style={[styles.waBtn]} onPress={() => navigation.navigate('WhatsApp', { phone: item.phone })}>
+              <Text style={styles.waBtnText}>💬</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+      </TouchableOpacity>
+    )
+  }
 
   return (
-    <View style={styles.container}>
-      <TextInput
-        style={styles.search}
-        placeholder="Buscar contactos..."
-        value={query}
-        onChangeText={setQuery}
-      />
+    <SafeAreaView style={styles.safeArea}>
+      <StatusBar barStyle="dark-content" backgroundColor="#fff" />
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Contactos</Text>
+      </View>
+      <View style={styles.container}>
+        <TextInput
+          style={styles.search}
+          placeholder="Buscar contactos..."
+          value={query}
+          onChangeText={setQuery}
+        />
 
       <FlatList
         data={contacts}
@@ -123,11 +142,15 @@ export default function ContactsScreen() {
           </ScrollView>
         </View>
       </Modal>
-    </View>
+      </View>
+    </SafeAreaView>
   )
 }
 
 const styles = StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: '#fff', paddingTop: Platform.OS === 'android' ? (StatusBar.currentHeight || 24) : 0 },
+  header: { paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#eee' },
+  headerTitle: { fontSize: 20, fontWeight: '700', color: '#1e293b' },
   container: { flex: 1, backgroundColor: '#f5f5f5' },
   search: { margin: 12, padding: 10, backgroundColor: '#fff', borderRadius: 8, borderWidth: 1, borderColor: '#ddd', fontSize: 15 },
   contactItem: { flexDirection: 'row', padding: 12, backgroundColor: '#fff', marginHorizontal: 12, marginVertical: 3, borderRadius: 8, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 4, elevation: 2 },
@@ -151,4 +174,9 @@ const styles = StyleSheet.create({
   btnCancel: { padding: 10, borderRadius: 8, backgroundColor: '#f0f0f0', marginRight: 8 },
   btnSave: { padding: 10, borderRadius: 8, backgroundColor: '#1a73e8' },
   btnText: { fontSize: 15, fontWeight: '500' },
+  actionsRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  emailBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#1a73e8', justifyContent: 'center', alignItems: 'center' },
+  emailBtnText: { color: '#fff', fontSize: 18 },
+  waBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#25d366', justifyContent: 'center', alignItems: 'center' },
+  waBtnText: { color: '#fff', fontSize: 18 },
 })

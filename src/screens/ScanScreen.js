@@ -7,11 +7,15 @@ export default function ScanScreen({ navigation }) {
   const [permission, requestPermission] = useCameraPermissions()
   const [scanning, setScanning] = useState(true)
   const [loading, setLoading] = useState(false)
+  const [hasRequested, setHasRequested] = useState(false)
   const { login } = useAuth()
 
   useEffect(() => {
-    if (!permission) { requestPermission() }
-  }, [permission])
+    if (permission && !permission.granted && !hasRequested) {
+      setHasRequested(true)
+      requestPermission()
+    }
+  }, [permission, hasRequested])
 
   const handleBarCodeScanned = async ({ data }) => {
     if (!scanning || loading) return
@@ -32,7 +36,7 @@ export default function ScanScreen({ navigation }) {
         } catch {}
         // If we got config from URL, use it
         if (config && config.user && config.server) {
-          navigation.replace('Login', { server: config.server, email: config.user, brand: config.brand || '' })
+          navigation.replace('Login', { server: config.server, email: config.user, brand: config.brand || '', logoUrl: config.logoUrl || '' })
           setLoading(false)
           return
         }
@@ -59,7 +63,7 @@ export default function ScanScreen({ navigation }) {
         }
       }
       if (config && config.user && config.server) {
-        navigation.replace('Login', { server: config.server, email: config.user, brand: config.brand || '' })
+        navigation.replace('Login', { server: config.server, email: config.user, brand: config.brand || '', logoUrl: config.logoUrl || '' })
       } else {
         Alert.alert('Error', 'QR inválido. Genera uno nuevo desde el panel web.')
         setScanning(true)

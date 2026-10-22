@@ -1,15 +1,16 @@
 import React, { useState } from 'react'
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform } from 'react-native'
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform, Image } from 'react-native'
 import { useAuth } from '../AuthContext'
 
-export default function LoginScreen({ route }) {
-  const { server: initialServer, email: initialEmail, brand: initialBrand } = route?.params || {}
+export default function LoginScreen({ navigation, route }) {
+  const { server: initialServer, email: initialEmail, brand: initialBrand, logoUrl: initialLogoUrl } = route?.params || {}
   const [server, setServer] = useState(initialServer || '')
   const [email, setEmail] = useState(initialEmail || '')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const { login, user } = useAuth()
   const brandName = initialBrand || 'Correo Empresarial'
+  const logoUrl = initialLogoUrl || ''
 
   const handleLogin = async () => {
     if (!server || !email || !password) {
@@ -29,7 +30,11 @@ export default function LoginScreen({ route }) {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.container}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
-          <Text style={styles.title}>{brandName}</Text>
+          {logoUrl ? (
+            <Image source={{ uri: logoUrl }} style={{ width: 120, height: 120, resizeMode: 'contain', marginBottom: 16 }} />
+          ) : (
+            <Text style={styles.title}>{brandName}</Text>
+          )}
           <Text style={styles.subtitle}>Correo Corporativo</Text>
         </View>
 
@@ -48,9 +53,9 @@ export default function LoginScreen({ route }) {
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.footerText}>
-          Escanea el código QR desde tu panel web para configurar automáticamente
-        </Text>
+        <TouchableOpacity style={styles.qrButton} onPress={() => navigation.navigate('Scan')}>
+          <Text style={styles.qrButtonText}>📷 Escanear código QR de configuración</Text>
+        </TouchableOpacity>
       </ScrollView>
     </KeyboardAvoidingView>
   )
@@ -68,5 +73,7 @@ const styles = StyleSheet.create({
   button: { backgroundColor: '#1a73e8', borderRadius: 8, padding: 14, alignItems: 'center', marginTop: 24 },
   buttonDisabled: { opacity: 0.6 },
   buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  qrButton: { backgroundColor: '#e8f0fe', borderWidth: 1, borderColor: '#1a73e8', borderRadius: 8, padding: 14, alignItems: 'center', marginTop: 20 },
+  qrButtonText: { color: '#1a73e8', fontSize: 15, fontWeight: '600' },
   footerText: { textAlign: 'center', color: '#999', fontSize: 13, marginTop: 24 },
 })
