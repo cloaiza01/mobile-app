@@ -133,7 +133,7 @@ export default function DriveScreen({ navigation }) {
 
   const handleOpenFile = async (file) => {
     const ext = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : ''
-    const isOffice = ['docx', 'xlsx', 'pptx', 'doc', 'xls', 'ppt', 'txt'].includes(ext) || file.mimeType?.includes('word') || file.mimeType?.includes('excel') || file.mimeType?.includes('presentation')
+    const isOffice = ['docx', 'xlsx', 'pptx', 'doc', 'xls', 'ppt', 'txt', 'md', 'pdf', 'csv', 'json'].includes(ext) || file.mimeType?.includes('word') || file.mimeType?.includes('excel') || file.mimeType?.includes('presentation') || file.mimeType?.includes('pdf') || file.mimeType?.includes('markdown')
     if (isOffice) {
       setOfficeFile(file)
       return
@@ -228,7 +228,8 @@ export default function DriveScreen({ navigation }) {
         try {
           await deleteDriveItem(p, c)
         } catch (e) {
-          if (e.message && e.message.includes('401') && !refreshed) {
+          const msg = e.message || ''
+          if ((msg.includes('401') || msg.includes('403')) && !refreshed) {
             const ncData = await fetchNextcloudAppPassword()
             if (ncData && ncData.user && ncData.appPassword) {
               c = { server: NC_SERVER, user: ncData.user, pass: ncData.appPassword, ncUser: ncData.user, ncPass: ncData.appPassword }
@@ -342,7 +343,8 @@ export default function DriveScreen({ navigation }) {
       try {
         await deleteDriveItem(item.path, c)
       } catch (e) {
-        if (e.message && e.message.includes('401')) {
+        const msg = e.message || ''
+        if ((msg.includes('401') || msg.includes('403'))) {
           const ncData = await fetchNextcloudAppPassword()
           if (ncData && ncData.user && ncData.appPassword) {
             c = { server: NC_SERVER, user: ncData.user, pass: ncData.appPassword, ncUser: ncData.user, ncPass: ncData.appPassword }

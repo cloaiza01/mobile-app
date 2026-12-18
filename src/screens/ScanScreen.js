@@ -25,22 +25,36 @@ export default function ScanScreen({ navigation }) {
       let config = null
       // URL format — fetch config from server (two-scan flow)
       if (data.startsWith('http://') || data.startsWith('https://')) {
+        let fetchError = null
+        let serverError = null
         try {
           const resp = await fetch(data, {
             headers: { 'X-Mobile-App': 'true', 'Accept': 'application/json' },
           })
-          if (resp.ok) {
-            const text = await resp.text()
-            try { config = JSON.parse(text) } catch { config = null }
+          const text = await resp.text()
+          let parsed = null
+          try { parsed = JSON.parse(text) } catch { parsed = null }
+          if (resp.ok && parsed) {
+            config = parsed
+          } else if (parsed?.error) {
+            serverError = parsed.error
           }
-        } catch {}
+        } catch (err) {
+          fetchError = err?.message || 'Error de conexión o SSL con el servidor'
+        }
         // If we got config from URL, use it
         if (config && config.user && config.server) {
           navigation.replace('Login', { server: config.server, email: config.user, brand: config.brand || '', logoUrl: config.logoUrl || '' })
           setLoading(false)
           return
         }
-        // URL but didn't get config — open in browser (first scan = APK download)
+        if (serverError || fetchError) {
+          Alert.alert('Error al leer configuración', serverError || fetchError)
+          setScanning(true)
+          setLoading(false)
+          return
+        }
+        // URL without config JSON — open in browser (e.g. external link / APK download)
         const { Linking } = require('react-native')
         await Linking.openURL(data)
         setScanning(true)

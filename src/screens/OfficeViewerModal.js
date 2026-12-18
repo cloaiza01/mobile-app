@@ -5,22 +5,96 @@ import * as FileSystem from 'expo-file-system/legacy'
 import { downloadDriveFile, getToken, getServer } from '../api'
 import { useAuth } from '../AuthContext'
 
+function generateTextHtml(content, ext, filename) {
+  const safeContent = (content || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+
+  let bodyHtml = ''
+  if (ext === 'md') {
+    bodyHtml = safeContent
+      .replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/^### (.*$)/gim, '<h3>$1</h3>')
+      .replace(/^## (.*$)/gim, '<h2>$1</h2>')
+      .replace(/^# (.*$)/gim, '<h1>$1</h1>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+      .replace(/^> (.*$)/gim, '<blockquote>$1</blockquote>')
+      .replace(/^\s*[-*]\s+(.*$)/gim, '<li>$1</li>')
+      .replace(/\n\n/g, '<br><br>')
+      .replace(/\n/g, '<br>')
+  } else {
+    bodyHtml = `<pre style="white-space: pre-wrap; word-break: break-word; font-family: monospace; font-size: 13px; line-height: 1.5;">${safeContent}</pre>`
+  }
+
+  return `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0" />
+        <style>
+          * { box-sizing: border-box; }
+          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 20px; line-height: 1.6; color: #1e293b; background: #ffffff; margin: 0; }
+          h1, h2, h3 { color: #0f172a; margin-top: 1.2em; margin-bottom: 0.5em; }
+          h1 { border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; font-size: 1.5em; }
+          h2 { font-size: 1.3em; }
+          h3 { font-size: 1.1em; }
+          code { background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-family: monospace; font-size: 0.9em; color: #0284c7; }
+          pre { background: #0f172a; color: #f8fafc; padding: 14px; border-radius: 8px; overflow-x: auto; font-family: monospace; }
+          pre code { background: transparent; color: inherit; padding: 0; }
+          blockquote { border-left: 4px solid #3b82f6; margin: 12px 0; padding-left: 12px; color: #475569; }
+          li { margin-bottom: 4px; }
+          table { border-collapse: collapse; width: 100%; margin: 16px 0; }
+          th, td { border: 1px solid #cbd5e1; padding: 8px 12px; text-align: left; }
+          th { background: #f8fafc; }
+        </style>
+      </head>
+      <body>
+        <div style="font-size: 12px; color: #94a3b8; margin-bottom: 16px; border-bottom: 1px solid #f1f5f9; padding-bottom: 8px;">
+          📄 ${filename || 'Documento'}
+        </div>
+        ${bodyHtml}
+      </body>
+    </html>
+  `
+}
+
 export default function OfficeViewerModal({ visible, file, creds, onClose }) {
   const [phase, setPhase] = useState('loading')
   const [editorUrl, setEditorUrl] = useState(null)
+  const [textHtml, setTextHtml] = useState('')
   const webViewRef = useRef(null)
   const { user } = useAuth()
   const authUser = user?.split?.('@')?.[0] || user || ''
   const loginDoneRef = useRef(false)
 
+  const ext = (file?.name || file?.path || '').split('.').pop().toLowerCase()
+  const isTextDoc = ['md', 'txt', 'csv', 'json', 'log', 'xml', 'sql', 'js', 'html'].includes(ext)
+
   useEffect(() => {
     if (!visible || !file || !creds) return
     setPhase('loading')
     setEditorUrl(null)
+    setTextHtml('')
     loginDoneRef.current = false
 
     ;(async () => {
       try {
+        if (isTextDoc) {
+          const downloaded = await downloadDriveFile(file.path, creds)
+          let content = ''
+          if (downloaded.localUri) {
+            content = await FileSystem.readAsStringAsync(downloaded.localUri, { encoding: FileSystem.EncodingType.UTF8 })
+          }
+          const renderedHtml = generateTextHtml(content, ext, file.name)
+          setTextHtml(renderedHtml)
+          setPhase('text')
+          return
+        }
+
         const filePath = '/' + (file.path || '').replace(/^\/+/, '')
         const token = getToken()
         const server = getServer()
@@ -33,7 +107,9 @@ export default function OfficeViewerModal({ visible, file, creds, onClose }) {
           setPhase('login')
           return
         }
-      } catch {}
+      } catch (err) {
+        console.warn('OfficeViewer load error:', err?.message)
+      }
 
       setPhase('login')
     })()
@@ -120,6 +196,15 @@ export default function OfficeViewerModal({ visible, file, creds, onClose }) {
             <Text style={s.openAppText}>Abrir con app</Text>
           </TouchableOpacity>
         </View>
+
+        {phase === 'text' && (
+          <WebView
+            originWhitelist={['*']}
+            source={{ html: textHtml }}
+            style={{ flex: 1 }}
+            scalesPageToFit
+          />
+        )}
 
         {phase === 'loading' && (
           <View style={s.loadingOverlay}>

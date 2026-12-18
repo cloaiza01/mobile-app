@@ -135,9 +135,56 @@ export default function WhatsAppScreen({ route }) {
   }, [loadConvs, loadMessages, selectedPhone])
 
   const selectConv = (phone) => {
+    if (convSelectionMode) {
+      toggleConvSelection(phone)
+      return
+    }
     setSelectedPhone(phone)
     setContactDisplayName('')
     loadMessages(phone)
+  }
+
+  const toggleConvSelection = (phone) => {
+    const next = new Set(convSelectedIds)
+    if (next.has(phone)) next.delete(phone)
+    else next.add(phone)
+    if (next.size === 0) {
+      setConvSelectionMode(false)
+      setConvSelectedIds(new Set())
+    } else {
+      setConvSelectedIds(next)
+      setConvSelectionMode(true)
+    }
+  }
+
+  const startConvSelection = (phone) => {
+    setConvSelectionMode(true)
+    setConvSelectedIds(new Set([phone]))
+  }
+
+  const batchDeleteConvs = async () => {
+    const phones = Array.from(convSelectedIds)
+    if (phones.length === 0) return
+    Alert.alert('Eliminar conversaciones', `¿Eliminar ${phones.length} conversación(es)?`, [
+      { text: 'Cancelar', style: 'cancel' },
+      {
+        text: 'Eliminar', style: 'destructive',
+        onPress: async () => {
+          for (const phone of phones) {
+            try {
+              await waApi(server, token, '/whatsapp/conversations/' + encodeURIComponent(phone), { method: 'DELETE' })
+            } catch {}
+          }
+          setConvSelectionMode(false)
+          setConvSelectedIds(new Set())
+          loadConvs()
+          if (selectedPhone && convSelectedIds.has(selectedPhone)) {
+            setSelectedPhone(null)
+            setMessages([])
+          }
+        },
+      },
+    ])
   }
 
   const assignConv = async (phone) => {
@@ -166,6 +213,8 @@ export default function WhatsAppScreen({ route }) {
   const [deletingId, setDeletingId] = useState(null)
   const [msgSelectedIds, setMsgSelectedIds] = useState(new Set())
   const [msgSelectionMode, setMsgSelectionMode] = useState(false)
+  const [convSelectedIds, setConvSelectedIds] = useState(new Set())
+  const [convSelectionMode, setConvSelectionMode] = useState(false)
 
   const deleteMsg = async (id) => {
     if (!id) return
@@ -557,13 +606,33 @@ export default function WhatsAppScreen({ route }) {
             <Text style={[s.filterBtnText, assignFilter === 'none' && s.filterBtnTextActive]}>Sin asignar</Text>
           </TouchableOpacity>
         </View>
+        {convSelectionMode && (
+          <View style={{ backgroundColor: '#1e293b', padding: 12, paddingTop: Platform.OS === 'ios' ? 50 : 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#334155' }}>
+            <TouchableOpacity onPress={() => { setConvSelectionMode(false); setConvSelectedIds(new Set()) }}>
+              <Text style={{ color: '#94a3b8', fontSize: 15 }}>Cancelar</Text>
+            </TouchableOpacity>
+            <Text style={{ color: '#e2e8f0', fontSize: 15, fontWeight: '600' }}>{convSelectedIds.size} seleccionado(s)</Text>
+            <TouchableOpacity onPress={batchDeleteConvs}>
+              <Text style={{ color: '#ef4444', fontSize: 15, fontWeight: '700' }}>Eliminar</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         <FlatList
           data={filtered}
           keyExtractor={(item) => item.phone}
           style={{ flex: 1 }}
           ListEmptyComponent={<Text style={s.emptyText}>Sin conversaciones</Text>}
           renderItem={({ item }) => (
-            <TouchableOpacity style={s.convItem} onPress={() => selectConv(item.phone)}>
+            <TouchableOpacity 
+              style={[s.convItem, convSelectedIds.has(item.phone) && s.convItemSelected]} 
+              onPress={() => selectConv(item.phone)}
+              onLongPress={() => startConvSelection(item.phone)}
+            >
+              {convSelectionMode && (
+                <View style={[s.convCheckbox, convSelectedIds.has(item.phone) && s.convCheckboxChecked]}>
+                  {convSelectedIds.has(item.phone) && <Text style={{ color: '#fff', fontSize: 16, fontWeight: '700' }}>✓</Text>}
+                </View>
+              )}
               <View style={s.convTop}>
                 <Text style={s.convName} numberOfLines={1}>{item.name || shortPhone(item.phone)}</Text>
                 <Text style={s.convTime}>{fmtTime(item.lastTimestamp)}</Text>
@@ -604,6 +673,9 @@ export default function WhatsAppScreen({ route }) {
                           try {
                             await waApi(server, token, '/whatsapp/conversations/' + encodeURIComponent(item.phone), { method: 'DELETE' })
                             loadConvs()
+                            if (convSelectedIds.has(item.phone)) {
+                              setConvSelectedIds(prev => { const n = new Set(prev); n.delete(item.phone); return n })
+                            }
                           } catch (e) { console.log('Delete conv error:', e) }
                         }}
                       ])
@@ -876,6 +948,9 @@ const s = StyleSheet.create({
   convAssigned: { color: '#64748b', fontSize: 10, flex: 1 },
   deleteConvBtn: { backgroundColor: '#dc2626', borderRadius: 4, paddingHorizontal: 8, paddingVertical: 4, minWidth: 26, minHeight: 24, justifyContent: 'center', alignItems: 'center', marginLeft: 4 },
   deleteConvBtnText: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  convItemSelected: { backgroundColor: '#1e3a8a' },
+  convCheckbox: { width: 24, height: 24, borderRadius: 4, borderWidth: 2, borderColor: '#64748b', marginRight: 8, alignItems: 'center', justifyContent: 'center' },
+  convCheckboxChecked: { backgroundColor: '#38bdf8', borderColor: '#38bdf8' },
   assignBtn: { backgroundColor: '#2563eb', borderRadius: 4, paddingHorizontal: 8, paddingVertical: 2 },
   assignBtnText: { color: '#fff', fontSize: 10, fontWeight: '600' },
   badge: { backgroundColor: '#25d366', borderRadius: 10, minWidth: 20, height: 20, alignItems: 'center', justifyContent: 'center' },

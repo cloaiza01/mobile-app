@@ -9,7 +9,7 @@ export default function LoginScreen({ navigation, route }) {
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const { login, user } = useAuth()
-  const brandName = initialBrand || 'Correo Empresarial'
+  const brandName = initialBrand || 'Klix Correo'
   const logoUrl = initialLogoUrl || ''
 
   const handleLogin = async () => {

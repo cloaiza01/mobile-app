@@ -2,13 +2,15 @@ import React, { useState, useCallback, useRef, useEffect } from 'react'
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl, Alert, ScrollView, AppState, Modal, TextInput, Animated } from 'react-native'
 import { Swipeable } from 'react-native-gesture-handler'
 import { useFocusEffect } from '@react-navigation/native'
-import { getEmails, getSentEmails, getStarredEmails, getArchivedEmails, getTrashEmails, getSpamEmails, markRead, toggleStar, trashEmail, restoreEmail, deleteEmail, emptyTrash, getUser, batchEmailAction } from '../api'
+import { getEmails, getSentEmails, getStarredEmails, getArchivedEmails, getTrashEmails, getSpamEmails, getDraftsBy, markRead, toggleStar, trashEmail, restoreEmail, deleteEmail, emptyTrash, getUser, batchEmailAction } from '../api'
 import { useAuth } from '../AuthContext'
+import ComposeScreen from './ComposeScreen'
 import DateTimePicker from '@react-native-community/datetimepicker'
 
 const FOLDERS = [
   { key: 'inbox', label: 'Recibidos', icon: '📥' },
   { key: 'sent', label: 'Enviados', icon: '📤' },
+  { key: 'drafts', label: 'Borradores', icon: '📝' },
   { key: 'starred', label: 'Destacados', icon: '⭐' },
   { key: 'archived', label: 'Archivados', icon: '📦' },
   { key: 'trash', label: 'Papelera', icon: '🗑️' },
@@ -18,6 +20,7 @@ const FOLDERS = [
 const LOADERS = {
   inbox: getEmails,
   sent: getSentEmails,
+  drafts: getDraftsBy,
   starred: getStarredEmails,
   archived: getArchivedEmails,
   trash: getTrashEmails,
@@ -88,14 +91,36 @@ export default function InboxScreen({ navigation }) {
     }
   }
 
+  // Una fila = UNA conversación (como el webmail): las acciones sobre la fila
+  // deben aplicarse a TODOS los mensajes del hilo, no sólo al representante.
+  const threadIdsOf = (item) => {
+    const ids = item && item.threadIds
+    if (Array.isArray(ids) && ids.length) return ids
+    return item ? [item.id] : []
+  }
+
   const handlePress = async (item) => {
     if (selectionMode) {
       toggleSelection(item.id)
       return
     }
-    if (!item.read) { try { await markRead(item.id) } catch {} }
-      const idx = emails.findIndex(e => e.id === item.id)
-      navigation.navigate('EmailDetail', { id: item.id, emails: emails.map(e => e.id), index: idx })
+    // Si es un borrador, abrir en modo edición
+    if (folder === 'drafts') {
+      navigation.navigate('Compose', { draftId: item.id })
+      return
+    }
+    const ids = threadIdsOf(item)
+    // Al abrir la conversación se marca todo el hilo como leído (como Gmail)
+    if (ids.length > 1) { try { await batchEmailAction(ids, 'read') } catch {} }
+    else if (!item.read) { try { await markRead(item.id) } catch {} }
+    const idx = emails.findIndex(e => e.id === item.id)
+    navigation.navigate('EmailDetail', {
+      id: item.id,
+      threadId: item.threadId || '',
+      emails: emails.map(e => e.id),
+      index: idx,
+      view: folder,
+    })
   }
 
   const handleLongPress = (item) => {
@@ -107,15 +132,22 @@ export default function InboxScreen({ navigation }) {
 
   const handleStar = async (item) => {
     if (selectionMode) return
+    const ids = threadIdsOf(item)
     try {
-      await toggleStar(item.id)
+      // Conversación: se destaca / se quita en todo el hilo (una fila = un hilo)
+      if (ids.length > 1) await batchEmailAction(ids, item.starred ? 'unstar' : 'star')
+      else await toggleStar(item.id)
       load(true)
     } catch {}
   }
 
   const handleBatchAction = async (action) => {
     if (selectedIds.size === 0) return
-    const ids = Array.from(selectedIds)
+    // Cada selección es una conversación: se expande a sus mensajes.
+    const ids = [...new Set(Array.from(selectedIds).flatMap(id => {
+      const row = emails.find(e => e.id === id)
+      return row ? threadIdsOf(row) : [id]
+    }))]
     try {
       await batchEmailAction(ids, action)
       setSelectionMode(false)
@@ -149,11 +181,13 @@ export default function InboxScreen({ navigation }) {
   }
 
   const handleSwipeAction = async (action, item) => {
+    const ids = threadIdsOf(item)
     try {
       if (action === 'trash') {
-        await trashEmail(item.id)
+        if (ids.length > 1) await batchEmailAction(ids, 'trash')
+        else await trashEmail(item.id)
       } else if (action === 'archive') {
-        await batchEmailAction([item.id], 'archive')
+        await batchEmailAction(ids, 'archive')
       }
       load(true)
     } catch (e) {
@@ -185,7 +219,17 @@ export default function InboxScreen({ navigation }) {
 
   const renderItem = ({ item }) => {
     const isTrashFolder = folder === 'trash'
+    const isDraft = folder === 'drafts'
     const checked = selectedIds.has(item.id)
+    const fromLabel = isDraft
+      ? (item.to && (Array.isArray(item.to) ? item.to.join(', ') : item.to) ? `Para: ${Array.isArray(item.to) ? item.to.join(', ') : item.to}` : 'Borrador sin destinatario')
+      : folder === 'sent'
+        ? (Array.isArray(item.to) ? item.to.join(', ') : item.to || '')
+        : (item.from || 'Desconocido')
+    const avatarChar = isDraft
+      ? '📝'
+      : (folder === 'sent' ? (item.to || ['?'])[0] : (item.from || '?'))[0].toUpperCase()
+
     const emailRow = (
       <TouchableOpacity
         style={[styles.emailItem, !item.read && styles.unread, checked && styles.selectedItem]}
@@ -198,19 +242,27 @@ export default function InboxScreen({ navigation }) {
           </View>
         )}
         <View style={[styles.emailLeft, selectionMode && { marginLeft: 4 }]}>
-          <View style={[styles.avatar, !item.read && styles.avatarUnread]}>
-            <Text style={styles.avatarText}>{(folder === 'sent' ? (item.to || ['?'])[0] : (item.from || '?'))[0].toUpperCase()}</Text>
+          <View style={[styles.avatar, isDraft ? { backgroundColor: '#fee2e2' } : (!item.read && styles.avatarUnread)]}>
+            <Text style={[styles.avatarText, isDraft && { fontSize: 14 }]}>{avatarChar}</Text>
           </View>
         </View>
         <View style={styles.emailContent}>
           <View style={styles.emailHeader}>
-            <Text style={[styles.from, !item.read && styles.fromUnread]} numberOfLines={1}>{folder === 'sent' ? (Array.isArray(item.to) ? item.to.join(', ') : item.to || '') : (item.from || 'Desconocido')}</Text>
+            <Text style={[styles.from, isDraft ? { color: '#dc2626', fontWeight: '700' } : (!item.read && styles.fromUnread)]} numberOfLines={1}>{fromLabel}</Text>
             <Text style={styles.date}>{formatDate(item.timestamp)}</Text>
           </View>
-          <Text style={[styles.subject, !item.read && styles.subjectUnread]} numberOfLines={1}>{item.subject || '(sin asunto)'}</Text>
-          <Text style={styles.preview} numberOfLines={1}>{item.text || item.html?.replace(/<[^>]*>/g, '') || ''}</Text>
+          <View style={styles.subjectRow}>
+            <Text style={[styles.subject, !item.read && styles.subjectUnread]} numberOfLines={1}>
+              {isDraft ? <Text style={{ color: '#dc2626', fontWeight: '700' }}>[Borrador] </Text> : null}
+              {item.subject || '(sin asunto)'}
+            </Text>
+            {(item.threadCount || 0) > 1 && (
+              <Text style={[styles.threadCount, !item.read && styles.threadCountUnread]}>{item.threadCount}</Text>
+            )}
+          </View>
+          <Text style={styles.preview} numberOfLines={1}>{item.preview || item.text || (item.html ? item.html.replace(/<[^>]*>/g, '') : '') || ''}</Text>
         </View>
-        {!selectionMode && !isTrashFolder && (
+        {!selectionMode && !isTrashFolder && !isDraft && (
           <TouchableOpacity style={styles.starBtn} onPress={() => handleStar(item)}>
             <Text style={[styles.star, item.starred && styles.starred]}>{item.starred ? '\u2605' : '\u2606'}</Text>
           </TouchableOpacity>
@@ -238,7 +290,7 @@ export default function InboxScreen({ navigation }) {
           <TouchableOpacity onPress={() => { setSelectionMode(false); setSelectedIds(new Set()) }}>
             <Text style={styles.selectionCancel}>Cancelar</Text>
           </TouchableOpacity>
-          <Text style={styles.selectionCount}>{selectedIds.size} seleccionado(s)</Text>
+          <Text style={styles.selectionCount}>{selectedIds.size} conversación{selectedIds.size > 1 ? 'es' : ''}</Text>
           <TouchableOpacity onPress={confirmBatchDelete}>
             <Text style={styles.selectionDelete}>{folder === 'trash' ? 'Eliminar' : 'Papelera'}</Text>
           </TouchableOpacity>
@@ -330,6 +382,16 @@ export default function InboxScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+
+      {/* Botón flotante para escribir nuevo correo */}
+      <TouchableOpacity
+        style={styles.composeFab}
+        onPress={() => navigation.navigate('Compose')}
+        activeOpacity={0.8}
+      >
+        <Text style={styles.composeFabIcon}>✚</Text>
+        <Text style={styles.composeFabLabel}>Nuevo</Text>
+      </TouchableOpacity>
     </View>
   )
 }
@@ -355,8 +417,14 @@ const styles = StyleSheet.create({
   from: { fontSize: 14, fontWeight: '400', color: '#333', flex: 1 },
   fromUnread: { fontWeight: '700', color: '#000' },
   date: { fontSize: 12, color: '#999' },
-  subject: { fontSize: 14, fontWeight: '400', color: '#333', marginBottom: 2 },
+  subject: { fontSize: 14, fontWeight: '400', color: '#333', marginBottom: 2, flex: 1 },
   subjectUnread: { fontWeight: '600', color: '#000' },
+  subjectRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 2 },
+  threadCount: {
+    fontSize: 11, fontWeight: '700', color: '#1a73e8', backgroundColor: '#e8f0fe',
+    borderRadius: 9, paddingHorizontal: 6, paddingVertical: 1, marginLeft: 6, overflow: 'hidden'
+  },
+  threadCountUnread: { backgroundColor: '#1a73e8', color: '#fff' },
   preview: { fontSize: 13, color: '#999' },
   selectedItem: { backgroundColor: '#e8f0fe' },
   checkbox: { paddingRight: 8, justifyContent: 'center' },
@@ -392,4 +460,24 @@ const styles = StyleSheet.create({
   swipeActionTrash: { backgroundColor: '#dc2626', justifyContent: 'center', alignItems: 'flex-end', paddingHorizontal: 20, flex: 1 },
   swipeActionArchive: { backgroundColor: '#2563eb', justifyContent: 'center', alignItems: 'flex-start', paddingHorizontal: 20, flex: 1 },
   swipeActionText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  composeFab: {
+    position: 'absolute',
+    bottom: 24,
+    right: 20,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#1a73e8',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    flexDirection: 'column',
+    paddingTop: 2,
+  },
+  composeFabIcon: { fontSize: 24, color: '#fff', fontWeight: '800' },
+  composeFabLabel: { color: '#fff', fontSize: 10, marginTop: 2 },
 })

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Fondo de arranque: color blanco + logo centrado SIN deformar.
+  Antes windowBackground apuntaba directo al PNG, que Android estiraba a
+  pantalla completa (el texto "KLIX CORREO" salía aplastado/alargado).
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:drawable="@color/splashscreen_background" />
+  <item>
+    <bitmap
+      android:gravity="center"
+      android:src="@drawable/splashscreen_logo" />
+  </item>
+</layer-list>

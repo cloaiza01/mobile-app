@@ -4,13 +4,15 @@ import * as Notifications from 'expo-notifications'
 import * as Device from 'expo-device'
 import { getToken, getEmails, registerPushToken, unregisterPushToken, logout as apiLogout } from './api'
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-})
+try {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+    }),
+  })
+} catch (e) { console.warn('setNotificationHandler failed:', e) }
 
 let lastUnreadCount = -1
 let pushTokenRegistered = false

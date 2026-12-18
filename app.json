@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "Correo Empresarial",
+    "name": "Klix Correo",
     "slug": "mip-premium-correo",
-    "version": "1.7.6",
+    "version": "2.0.7",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -10,14 +10,15 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.correo.empresarial",
       "infoPlist": {
-        "NSCameraUsageDescription": "Se necesita la cámara para escanear el código QR de configuración"
+        "NSCameraUsageDescription": "Se necesita la cámara para escanear el código QR de configuración",
+        "NSLocationWhenInUseUsageDescription": "Se necesita la ubicación para registrar asistencias en el checador."
       }
     },
     "android": {
       "package": "com.correo.empresarial",
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#102030",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -25,14 +26,17 @@
       "permissions": [
         "CAMERA",
         "android.permission.CAMERA",
-        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
         "android.permission.VIBRATE",
         "android.permission.INTERNET",
         "android.permission.RECEIVE_BOOT_COMPLETED",
         "android.permission.WAKE_LOCK",
         "android.permission.REQUEST_INSTALL_PACKAGES"
       ],
-      "versionCode": 37
+      "versionCode": 110
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -44,6 +48,15 @@
         "expo-camera",
         {
           "cameraPermission": "Se necesita la cámara para escanear el código QR de configuración."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FFFFFF",
+          "image": "./assets/splash.png",
+          "imageWidth": 620,
+          "resizeMode": "contain"
         }
       ]
     ],

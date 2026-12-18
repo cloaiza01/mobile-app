@@ -26,7 +26,7 @@ async function _getSecureStore() {
   if (!_SecureStore) {
     try {
       const mod = await import('expo-secure-store')
-      _SecureStore = mod.default
+      _SecureStore = mod.default || mod
     } catch { return null }
   }
   return _SecureStore
@@ -79,20 +79,33 @@ export function getBrand() { return cachedBrand }
 export function getLogoUrl() { return cachedLogoUrl }
 
 async function saveUserPassword(pass) {
+  if (!pass) return
+  // Se guarda en AMBOS almacenes: si un dispositivo no tiene SecureStore
+  // disponible seguimos pudiendo reutilizarla para el checador.
   try {
     const ss = await _getSecureStore()
-    if (ss && pass) await ss.setItemAsync(STORAGE_KEY_PASS, pass)
+    if (ss) await ss.setItemAsync(STORAGE_KEY_PASS, pass)
+  } catch {}
+  try {
+    const as = await _getAsyncStorage()
+    if (as) await as.setItem(STORAGE_KEY_PASS, pass)
   } catch {}
 }
 
 export async function loadUserPassword() {
   try {
     const ss = await _getSecureStore()
-    if (ss) return await ss.getItemAsync(STORAGE_KEY_PASS)
+    if (ss) {
+      const p = await ss.getItemAsync(STORAGE_KEY_PASS)
+      if (p) return p
+    }
   } catch {}
   try {
     const as = await _getAsyncStorage()
-    if (as) return await as.getItem(STORAGE_KEY_PASS)
+    if (as) {
+      const p = await as.getItem(STORAGE_KEY_PASS)
+      if (p) return p
+    }
   } catch {}
   return null
 }
@@ -135,7 +148,7 @@ export async function login(server, user, password) {
   })
   if (!res.ok) { const e = await res.json(); throw new Error(e.error || 'Error de autenticación') }
   const data = await res.json()
-  await saveToStorage(data.token, server, user, data.brand || '', data.logoUrl || '')
+  await saveToStorage(data.token, server, data.user || user, data.brand || '', data.logoUrl || '')
   await saveUserPassword(password)
   return data
 }
@@ -204,10 +217,13 @@ async function api(path, options = {}) {
   throw lastErr || new Error('Error de conexión')
 }
 
-export function sendEmail(from, to, subject, html, text, bcc, attachments) {
+export function sendEmail(from, to, subject, html, text, bcc, attachments, cc, inReplyTo, references, replyTo, threadId) {
+  const payload = (typeof from === 'object' && from !== null)
+    ? from
+    : { from, to, subject, html, text, bcc, attachments, cc, inReplyTo, references, replyTo, threadId }
   return api('/api/mailbox/send', {
     method: 'POST',
-    body: JSON.stringify({ from, to, subject, html, text, bcc, attachments }),
+    body: JSON.stringify(payload),
   })
 }
 
@@ -220,20 +236,22 @@ function filterParams(filters = {}) {
   return q
 }
 
+// group=1 = paginación por CONVERSACIÓN (igual que el webmail): una fila por
+// hilo con sus respuestas, no un correo por cada respuesta.
 export function getEmails(page = 1, filters = {}) {
-  return api(`/api/mailbox/inbox?email=${encodeURIComponent(cachedUser || '')}&page=${page}&limit=50${filterParams(filters)}`)
+  return api(`/api/mailbox/inbox?email=${encodeURIComponent(cachedUser || '')}&page=${page}&limit=50&group=1${filterParams(filters)}`)
 }
 
 export function getSentEmails(page = 1, filters = {}) {
-  return api(`/api/mailbox/sent?email=${encodeURIComponent(cachedUser || '')}&page=${page}&limit=50${filterParams(filters)}`)
+  return api(`/api/mailbox/sent?email=${encodeURIComponent(cachedUser || '')}&page=${page}&limit=50&group=1${filterParams(filters)}`)
 }
 
 export function getStarredEmails(page = 1, filters = {}) {
-  return api(`/api/mailbox/starred?email=${encodeURIComponent(cachedUser || '')}&page=${page}&limit=50${filterParams(filters)}`)
+  return api(`/api/mailbox/starred?email=${encodeURIComponent(cachedUser || '')}&page=${page}&limit=50&group=1${filterParams(filters)}`)
 }
 
 export function getArchivedEmails(page = 1, filters = {}) {
-  return api(`/api/mailbox/archived?email=${encodeURIComponent(cachedUser || '')}&page=${page}&limit=50${filterParams(filters)}`)
+  return api(`/api/mailbox/archived?email=${encodeURIComponent(cachedUser || '')}&page=${page}&limit=50&group=1${filterParams(filters)}`)
 }
 
 export function getTrashEmails(page = 1, filters = {}) {
@@ -241,7 +259,12 @@ export function getTrashEmails(page = 1, filters = {}) {
 }
 
 export function getSpamEmails(page = 1, filters = {}) {
-  return api(`/api/mailbox/spam?email=${encodeURIComponent(cachedUser || '')}&page=${page}&limit=50${filterParams(filters)}`)
+  return api(`/api/mailbox/spam?email=${encodeURIComponent(cachedUser || '')}&page=${page}&limit=50&group=1${filterParams(filters)}`)
+}
+
+/** Historial completo de una conversación (todos los mensajes del hilo). */
+export function getEmailThread(id, view = '') {
+  return api(`/api/mailbox/${id}/thread?email=${encodeURIComponent(cachedUser || '')}&view=${encodeURIComponent(view)}`)
 }
 
 export function restoreEmail(id) {
@@ -255,6 +278,7 @@ export function deleteEmail(id) {
 export function getEmailDetail(id) {
   return api(`/api/mailbox/${id}`)
 }
+
 
 export function emptyTrash(email) {
   return api('/api/mailbox/trash/empty', {
@@ -273,6 +297,14 @@ export function toggleStar(id) {
 
 export function trashEmail(id) {
   return api(`/api/mailbox/${id}/trash`, { method: 'POST' })
+}
+
+export function spamEmail(id) {
+  return api(`/api/mailbox/${id}/spam`, { method: 'POST' })
+}
+
+export function notSpamEmail(id) {
+  return api(`/api/mailbox/${id}/not-spam`, { method: 'POST' })
 }
 
 export function batchEmailAction(ids, action) {
@@ -302,6 +334,41 @@ export function updateCalendarEvent(id, data) {
 
 export function deleteCalendarEvent(id) {
   return api(`/api/calendar/${id}`, { method: 'DELETE' })
+}
+
+export function respondToCalendarEvent(id, status) {
+  return api(`/api/calendar/${id}/respond`, {
+    method: 'POST',
+    body: JSON.stringify({ status }),
+  })
+}
+
+export function getSystemUsers() {
+  return api('/api/users')
+}
+
+export function getDraftsBy(page = 1, filters = {}) {
+  return api(`/api/mailbox/drafts?email=${encodeURIComponent(cachedUser || '')}&page=${page}&limit=50${filterParams(filters)}`)
+}
+
+export function saveDraftApi({ from, to, cc, bcc, subject, html, text, attachments, draftId, inReplyTo, references, threadId }) {
+  return api('/api/mailbox/draft', {
+    method: 'POST',
+    body: JSON.stringify({
+      from: from || cachedUser,
+      to,
+      cc,
+      bcc,
+      subject,
+      html,
+      text,
+      attachments,
+      draftId,
+      inReplyTo,
+      references,
+      threadId,
+    }),
+  })
 }
 
 export function getContacts(query = '', group = '') {
@@ -348,6 +415,7 @@ export function changePassword(currentPassword, newPassword) {
   })
 }
 
+
 export function registerPushToken(pushToken) {
   return api('/api/mobile/register-push', {
     method: 'POST',
@@ -389,6 +457,29 @@ export function sendCrashReport(error, stack, componentStack) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ error, stack, componentStack, appVersion: '1.0.4', user: cachedToken }),
   }).catch(() => {})
+}
+
+/** Envía logs de la app móvil al correo del administrador (compras@mipremiumx.com). */
+export async function sendAppLogs(error, stack, componentStack, appVersion, user, event, extra) {
+  const server = getServer()
+  if (!server) return
+  const url = `${server.replace(/\/+$/, '')}/api/mobile/logs`
+  try {
+    await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        error: error ? error.message || String(error) : String(event || ''),
+        stack: stack || '',
+        componentStack: componentStack || '',
+        appVersion: appVersion || '1.0.4',
+        user: user || '',
+        timestamp: new Date().toISOString(),
+        event: event || '',
+        extra: extra || {},
+      }),
+    }).catch(() => {})
+  } catch {}
 }
 
 // ─── Nextcloud Drive ──────────────────────────────────────────
@@ -640,7 +731,7 @@ export async function downloadDriveFile(filePath, creds) {
   if (downloadResult.status >= 400) throw new Error(`Error ${downloadResult.status} al descargar`)
   const base64 = await FileSystem.readAsStringAsync(downloadResult.uri, { encoding: FileSystem.EncodingType.Base64 })
   const contentType = downloadResult.headers?.['content-type'] || downloadResult.headers?.['Content-Type'] || 'application/octet-stream'
-  return { base64, name, mimeType: contentType }
+  return { base64, name, mimeType: contentType, localUri: downloadResult.uri }
 }
 
 export function base64Encode(str) {
@@ -733,5 +824,21 @@ export async function ncLoginSession(user, password) {
   return api('/api/nextcloud/session', {
     method: 'POST',
     body: JSON.stringify({ user, password }),
+  })
+}
+
+/** Perfil del usuario logueado: devuelve nombre, firma (texto y HTML) y logo. */
+export function getProfile() {
+  return api('/api/mobile/profile')
+}
+
+export function saveSignature(signatureText, signatureHtml) {
+  const payload = { signature: signatureText }
+  if (signatureHtml !== undefined) {
+    payload.signatureHtml = signatureHtml
+  }
+  return api('/api/mobile/profile', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
   })
 }
